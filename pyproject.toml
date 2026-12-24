@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shebeke-dimers"
+version = "0.2.0"
+description = "On-device proteome-scale AlphaFold dimer & interactome auditor with directional ipSAE/pDockQ2 calibration, pure-Python mmCIF+PAE auditing, hub steric XOR/AND & competitive-release analysis, paired .h5ad grounding, and kilid/derman bridging."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+  {name = "Aslan Satary Dizaji", email = "aslansatary@gmail.com"}
+]
+keywords = ["alphafold", "dimers", "interactome", "ipsae", "pdockq2", "mmcif", "structural-biology", "provenance", "daftar"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+  "numpy>=1.24",
+  "fastapi>=0.111",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+h5ad = ["anndata>=0.10", "scipy>=1.11"]
+parquet = ["pyarrow>=14.0"]
+daftar = ["daftar>=1.3.0"]
+dev = ["pytest>=8.0", "httpx>=0.27"]
+
+[project.scripts]
+shebeke = "shebeke.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+shebeke = ["static/*.html"]
+
+[project.urls]
+Homepage = "https://github.com/aslansd/shebeke"
+Repository = "https://github.com/aslansd/shebeke"
+Issues = "https://github.com/aslansd/shebeke/issues"

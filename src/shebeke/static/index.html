@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>shebeke (شبکه) v0.2.0 — AlphaFold Dimer & Interactome Auditor</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23020617'/><circle cx='9' cy='10' r='3.5' fill='%2338bdf8'/><circle cx='23' cy='10' r='3.5' fill='%2334d399'/><circle cx='16' cy='23' r='3.5' fill='%23fbbf24'/><line x1='9' y1='10' x2='23' y2='10' stroke='%2338bdf8' stroke-width='1.8'/><line x1='9' y1='10' x2='16' y2='23' stroke='%2334d399' stroke-width='1.8'/><line x1='23' y1='10' x2='16' y2='23' stroke='%23fbbf24' stroke-width='1.8'/></svg>" />
+<style>
+  :root {
+    --bg: #020617;
+    --panel: rgba(15, 23, 42, 0.88);
+    --border: rgba(148, 163, 184, 0.18);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --sky: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: var(--sans); background: radial-gradient(circle at top, #0c1a33 0%, var(--bg) 55%);
+    color: var(--text); min-height: 100vh; line-height: 1.45;
+  }
+  header {
+    position: sticky; top: 0; z-index: 20; backdrop-filter: blur(12px);
+    background: rgba(2, 6, 23, 0.90); border-bottom: 1px solid var(--border);
+    padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-family: var(--mono); font-size: 22px; color: var(--sky); letter-spacing: -0.02em; }
+  .brand .rtl { font-size: 18px; color: var(--muted); }
+  .pill { font-family: var(--mono); font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.35); background: rgba(56,189,248,0.1); color: #7dd3fc; }
+  .pill-ok { border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.1); color: #6ee7b7; }
+  .pill-warn { border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.1); color: #fde68a; }
+  .pill-bad { border-color: rgba(251,113,133,0.35); background: rgba(251,113,133,0.1); color: #fda4af; }
+  main { max-width: 1440px; margin: 0 auto; padding: 20px 24px 60px; }
+  #errBanner {
+    display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px;
+    background: rgba(251,113,133,0.14); border: 1px solid rgba(251,113,133,0.4); color: #fecdd3;
+    font-family: var(--mono); font-size: 12px;
+  }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .kpi-val { font-family: var(--mono); font-size: 24px; font-weight: 800; color: var(--sky); }
+  .kpi-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .tab.active { background: var(--sky); color: #020617; border-color: var(--sky); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 8px 9px; border-bottom: 1px solid rgba(148,163,184,0.1); text-align: left; }
+  th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-family: var(--mono); }
+  tr:hover td { background: rgba(56,189,248,0.05); }
+  .mono { font-family: var(--mono); }
+  select, input, textarea, button.btn {
+    background: #0f172a; color: var(--text); border: 1px solid rgba(148,163,184,0.28);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; font-family: inherit;
+  }
+  button.btn { background: var(--sky); color: #020617; font-weight: 700; border: none; cursor: pointer; }
+  button.btn:hover { filter: brightness(1.08); }
+  button.btn-ghost { background: transparent; color: var(--sky); border: 1px solid rgba(56,189,248,0.4); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  svg { width: 100%; height: auto; display: block; border-radius: 10px; background: #020617; border: 1px solid rgba(148,163,184,0.12); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .badge { font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 6px; display: inline-block; }
+  .t-CONFIDENT_COMPLEX { background: rgba(52,211,153,0.15); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.35); }
+  .t-ASYMMETRIC_MOTIF_RESCUE { background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+  .t-TRANSIENT_OR_FLEXIBLE { background: rgba(251,191,36,0.15); color: #fde68a; border: 1px solid rgba(251,191,36,0.35); }
+  .t-ABSTAIN_ARTIFACT { background: rgba(251,113,133,0.15); color: #fda4af; border: 1px solid rgba(251,113,133,0.35); }
+  pre { background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 11px; font-family: var(--mono); color: #cbd5e1; max-height: 440px; }
+  .divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>shebeke</h1>
+    <span class="rtl" dir="rtl">شبکه</span>
+    <span class="pill">v0.2.0 · 0-CDN Offline FastAPI</span>
+    <span class="pill pill-ok" id="daftarStatus">daftar SHA-256 provenance</span>
+  </div>
+  <div style="font-size:12px;color:var(--muted)">
+    AFDB 2026 Dimers · mmCIF+PAE Auditor · Hub XOR/AND & Competitive Release · kilid/derman Bridge
+  </div>
+</header>
+
+<main>
+  <div id="errBanner"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('interactome', this)">1. Interactome & 2D Calibration</button>
+    <button class="tab" onclick="showTab('hub', this)">2. Hub XOR/AND & Bypass Release</button>
+    <button class="tab" onclick="showTab('grounding', this)">3. Paired .h5ad Grounding</button>
+    <button class="tab" onclick="showTab('bridge', this)">4. kilid / derman Rewiring</button>
+    <button class="tab" onclick="showTab('pae', this)">5. mmCIF + PAE Heatmap Auditor</button>
+    <button class="tab" onclick="showTab('router', this)">6. FunctionGemma & Export</button>
+  </div>
+
+  <!-- TAB 1 -->
+  <section id="tab-interactome" class="panel active">
+    <div class="grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="section-title">
+          <span>Calibrated Interactome Graph</span>
+          <span class="mono" style="font-size:11px;color:var(--muted)">Click hub node to inspect XOR/AND</span>
+        </div>
+        <svg id="graphSvg" viewBox="0 0 640 360"></svg>
+      </div>
+      <div class="card">
+        <div class="section-title">
+          <span>2D Calibration Plane (pDockQ2_min vs ipSAE_max)</span>
+          <span class="mono" style="font-size:11px;color:var(--muted)">AFDB 2026 Gate: 0.23 × 0.60</span>
+        </div>
+        <svg id="scatterSvg" viewBox="0 0 640 360"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <div class="controls">
+        <strong style="font-size:13px">Dimer Table</strong>
+        <select id="pathwayFilter" onchange="loadDimers()"><option value="all">All pathways</option></select>
+        <input id="geneFilter" placeholder="Filter gene (e.g. KRAS)" oninput="loadDimers()" />
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Complex ID</th><th>Edge</th><th>Source</th><th>pDockQ2</th>
+              <th>ipSAE min/max</th><th>LIS</th><th>if-pLDDT</th><th>Tier</th><th>Silent-Failure Flags</th>
+            </tr>
+          </thead>
+          <tbody id="dimerRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2 -->
+  <section id="tab-hub" class="panel">
+    <div class="card">
+      <div class="controls">
+        <label class="mono" style="font-size:12px">Hub Protein:</label>
+        <select id="hubSelect" onchange="loadHub()"></select>
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="includeAbstained" onchange="loadHub()" /> Include abstained controls</label>
+        <button class="btn" onclick="loadHub()">Audit Hub Sterics</button>
+      </div>
+      <div id="hubSummary" style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap"></div>
+      <div class="grid-2">
+        <div>
+          <div class="section-title">Pairwise Steric Relations (XOR vs AND)</div>
+          <table>
+            <thead><tr><th>Partner 1</th><th>Partner 2</th><th>Shared Res.</th><th>Jaccard</th><th>Relation</th></tr></thead>
+            <tbody id="hubPairs"></tbody>
+          </table>
+        </div>
+        <div>
+          <div class="section-title">kilid Phosphosite–Interface Switch Collisions</div>
+          <table>
+            <thead><tr><th>Complex</th><th>Site</th><th>Kinase</th><th>Dist</th><th>Switch Class</th></tr></thead>
+            <tbody id="hubPhospho"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <hr class="divider" />
+      <div class="section-title">
+        <span>Steric Competitive-Release (Bypass-Resistance) Simulator</span>
+        <span class="mono" style="font-size:11px;color:var(--muted)">Inhibiting 1 XOR effector frees hub capacity for competitors</span>
+      </div>
+      <div class="controls">
+        <label class="mono" style="font-size:12px">Inhibit Partner:</label>
+        <select id="releasePartner"></select>
+        <label class="mono" style="font-size:12px">Inhibition:</label>
+        <input id="releaseFrac" type="number" step="0.05" min="0.1" max="1.0" value="0.85" style="width:76px" class="mono" />
+        <select id="releaseCohort"></select>
+        <button class="btn" onclick="runStericRelease()">Simulate Competitive Release</button>
+      </div>
+      <div id="releaseSummary" style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap"></div>
+      <table>
+        <thead><tr><th>Partner</th><th>Steric Relation</th><th>Baseline Occ.</th><th>Post Occ.</th><th>Δ Occ.</th><th>Surge %</th><th>Bypass Risk</th></tr></thead>
+        <tbody id="releaseRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 3 -->
+  <section id="tab-grounding" class="panel">
+    <div class="card">
+      <div class="controls">
+        <label class="mono" style="font-size:12px">Paired Cohort:</label>
+        <select id="cohortSelect" onchange="loadGrounding()"></select>
+        <button class="btn" onclick="loadGrounding()">Run Paired Grounding</button>
+      </div>
+      <p id="cohortDesc" style="font-size:12px;color:var(--muted);margin-top:0"></p>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>Complex</th><th>Edge</th><th>Tier</th><th>Compartments</th><th>Target Flux</th><th>Healthy Flux</th><th>CSI (log2)</th><th>Verdict</th></tr>
+          </thead>
+          <tbody id="groundRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4 -->
+  <section id="tab-bridge" class="panel">
+    <div class="card">
+      <div class="section-title">Multi-Scale kilid + derman Interactome Rewiring & Pareto Frontier</div>
+      <div class="controls">
+        <select id="bridgeCohort"></select>
+        <input id="bridgeDrug" value="sotorasib_plus_cdk2i" />
+        <input id="bridgeDeltas" value='{"KRAS":-2.1,"CDK2":-1.5,"EGFR":-0.8}' style="min-width:290px" class="mono" />
+        <button class="btn" onclick="runBridge()">Simulate Rewiring</button>
+      </div>
+      <div id="bridgeSummary" style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap"></div>
+      <table>
+        <thead><tr><th>Complex</th><th>Edge</th><th>Base Target</th><th>Post Target</th><th>Target Suppression</th><th>Healthy Collateral</th><th>Pareto Utility</th><th>Pareto?</th></tr></thead>
+        <tbody id="bridgeRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 5 -->
+  <section id="tab-pae" class="panel">
+    <div class="card">
+      <div class="section-title">
+        <span>Pure-NumPy mmCIF/PDB + PAE Auditor & 2D PAE Heatmap</span>
+        <span class="mono" style="font-size:11px;color:var(--muted)">Supports AFDB, AF3 Server & ColabFold JSON</span>
+      </div>
+      <div class="controls">
+        <button class="btn" onclick="runPresetPAE('confident')">Preset: Confident Complex</button>
+        <button class="btn btn-ghost" onclick="runPresetPAE('asymmetric')">Preset: Asymmetric SLiM Rescue</button>
+        <button class="btn btn-ghost" onclick="runPresetPAE('trap')">Preset: Rigid Monomer pLDDT Trap</button>
+      </div>
+      <div class="controls" style="padding:10px;border-radius:10px;border:1px dashed rgba(56,189,248,0.35);background:rgba(2,6,23,0.45)">
+        <label class="mono" style="font-size:11px">Structure (.cif/.pdb): <input type="file" id="cifFile" accept=".cif,.mmcif,.pdb" /></label>
+        <label class="mono" style="font-size:11px">PAE (.json): <input type="file" id="paeFile" accept=".json" /></label>
+        <input id="cifGeneA" placeholder="Gene A (optional)" style="width:125px" />
+        <input id="cifGeneB" placeholder="Gene B (optional)" style="width:125px" />
+        <label style="font-size:11px;color:var(--muted)"><input type="checkbox" id="cifSave" /> Save to SQLite</label>
+        <button class="btn" onclick="runCifAudit()">Audit Real Files</button>
+      </div>
+      <div class="grid-2" style="margin-top:12px">
+        <div>
+          <div class="section-title">2D PAE Heatmap (0 Å cyan → 10 Å slate → 30 Å dark)</div>
+          <svg id="paeHeatmapSvg" viewBox="0 0 380 380" style="max-width:380px"></svg>
+        </div>
+        <div>
+          <div class="section-title">Calibration Verdict & Exact Interface Metrics</div>
+          <pre id="paeOutput">Click a preset or upload a real .cif/.pdb + PAE .json pair to run live directional ipSAE, pDockQ2, and LIS auditing.</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6 -->
+  <section id="tab-router" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title">FunctionGemma Allowlist-Guarded Router</div>
+        <div class="controls">
+          <input id="routerPrompt" style="flex:1;min-width:240px" value="Audit KRAS hub steric XOR competition" />
+          <button class="btn" onclick="runRouter()">Route Query</button>
+        </div>
+        <div class="controls">
+          <button class="btn btn-ghost" onclick="setPrompt('Audit KRAS hub steric XOR competition')">KRAS XOR hub</button>
+          <button class="btn btn-ghost" onclick="setPrompt('Simulate KRAS RAF1 competitive release bypass')">KRAS bypass release</button>
+          <button class="btn btn-ghost" onclick="setPrompt('Ground synaptic cortical cohort selectivity')">Synaptic cohort</button>
+          <button class="btn btn-ghost" onclick="setPrompt('Simulate derman drug rewiring on KRAS')">derman rewiring</button>
+          <button class="btn btn-ghost" onclick="setPrompt('Prescribe clinical dose for patient')">Test guardrail</button>
+        </div>
+        <pre id="routerOut">Awaiting query...</pre>
+      </div>
+      <div class="card">
+        <div class="section-title">
+          <span>Immutable daftar SHA-256 Provenance Log</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost" onclick="downloadReport()">Export Markdown Report</button>
+            <button class="btn btn-ghost" onclick="loadProvenance()">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Run ID</th><th>Action</th><th>Params SHA-256</th><th>Result SHA-256</th></tr></thead>
+          <tbody id="provRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const TIER_COLORS = {
+  CONFIDENT_COMPLEX: "#34d399",
+  ASYMMETRIC_MOTIF_RESCUE: "#38bdf8",
+  TRANSIENT_OR_FLEXIBLE: "#fbbf24",
+  ABSTAIN_ARTIFACT: "#fb7185"
+};
+
+let allDimers = [];
+
+function showError(msg) {
+  const b = document.getElementById('errBanner');
+  b.textContent = 'API Error: ' + msg;
+  b.style.display = 'block';
+}
+function clearError() {
+  document.getElementById('errBanner').style.display = 'none';
+}
+
+async function apiJson(url, options) {
+  clearError();
+  const resp = await fetch(url, options);
+  const text = await resp.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+  if (!resp.ok) {
+    const detail = data && data.detail ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)) : text;
+    showError(`${resp.status} ${resp.statusText} on ${url}: ${detail}`);
+    throw new Error(detail);
+  }
+  return data;
+}
+
+function showTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (name === 'router') loadProvenance();
+}
+
+async function init() {
+  const ov = await apiJson('/api/overview');
+  document.getElementById('daftarStatus').textContent = ov.daftar_hooked ? 'daftar live-hooked' : 'daftar-compatible SHA-256';
+  const kpis = [
+    [ov.total_dimers, 'Indexed Dimers'],
+    [ov.tier_counts.CONFIDENT_COMPLEX || 0, 'Confident Complexes'],
+    [ov.tier_counts.ASYMMETRIC_MOTIF_RESCUE || 0, 'Asymmetric Rescues'],
+    [ov.tier_counts.ABSTAIN_ARTIFACT || 0, 'Abstained Traps'],
+    [ov.hubs.length, 'Unique Proteins']
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(([v, l]) =>
+    `<div class="card"><div class="kpi-val">${v}</div><div class="kpi-lbl">${l}</div></div>`
+  ).join('');
+
+  const pf = document.getElementById('pathwayFilter');
+  pf.innerHTML = '<option value="all">All pathways</option>';
+  Object.keys(ov.pathways).sort().forEach(p => {
+    const o = document.createElement('option'); o.value = p; o.textContent = p; pf.appendChild(o);
+  });
+
+  const hs = document.getElementById('hubSelect');
+  hs.innerHTML = '';
+  ov.hubs.forEach(h => {
+    const o = document.createElement('option'); o.value = h.gene; o.textContent = `${h.gene} (deg ${h.degree})`; hs.appendChild(o);
+  });
+  hs.value = 'KRAS';
+
+  const cs = document.getElementById('cohortSelect');
+  const bc = document.getElementById('bridgeCohort');
+  const rc = document.getElementById('releaseCohort');
+  [cs, bc, rc].forEach(sel => sel.innerHTML = '');
+  ov.cohorts.forEach(c => {
+    [cs, bc, rc].forEach(sel => {
+      const o = document.createElement('option'); o.value = c.cohort_id; o.textContent = `${c.target_label} vs ${c.healthy_label}`; sel.appendChild(o);
+    });
+  });
+
+  await loadDimers();
+  await loadHub();
+  await loadGrounding();
+  await runBridge();
+}
+
+async function loadDimers() {
+  const pathway = document.getElementById('pathwayFilter').value;
+  const gene = document.getElementById('geneFilter').value.trim();
+  const qs = new URLSearchParams();
+  if (pathway && pathway !== 'all') qs.set('pathway', pathway);
+  if (gene) qs.set('gene', gene);
+  const data = await apiJson('/api/dimers?' + qs.toString());
+  allDimers = data.dimers;
+
+  document.getElementById('dimerRows').innerHTML = allDimers.map(d => {
+    const c = d.calibration;
+    const flags = (c.silent_failure_flags || []).map(f => `<span class="badge pill-warn">${f}</span>`).join(' ');
+    return `<tr>
+      <td class="mono">${d.complex_id}</td>
+      <td><strong>${d.chain_a_gene}</strong> – <strong>${d.chain_b_gene}</strong></td>
+      <td class="mono" style="color:var(--muted)">${d.dataset_source}</td>
+      <td class="mono">${d.pdockq2_min.toFixed(3)}</td>
+      <td class="mono">${d.ipsae_min.toFixed(3)} / ${d.ipsae_max.toFixed(3)}</td>
+      <td class="mono">${d.lis_mean.toFixed(3)}</td>
+      <td class="mono">${d.interface_plddt.toFixed(1)}</td>
+      <td><span class="badge t-${c.tier}">${c.tier}</span></td>
+      <td>${flags || '<span style="color:var(--muted)">clean</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  renderGraph(allDimers);
+  renderScatter(allDimers);
+}
+
+function renderGraph(dimers) {
+  const svg = document.getElementById('graphSvg');
+  const nodes = Array.from(new Set(dimers.flatMap(d => [d.chain_a_gene, d.chain_b_gene])));
+  const cx = 320, cy = 180, r = 132;
+  const pos = {};
+  nodes.forEach((n, idx) => {
+    const a = (2 * Math.PI * idx) / Math.max(1, nodes.length) - Math.PI / 2;
+    pos[n] = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  });
+  let html = '';
+  dimers.forEach(d => {
+    const p1 = pos[d.chain_a_gene], p2 = pos[d.chain_b_gene];
+    const col = TIER_COLORS[d.calibration.tier] || '#94a3b8';
+    if (d.chain_a_gene === d.chain_b_gene) {
+      html += `<circle cx="${p1.x + 14}" cy="${p1.y - 14}" r="12" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3,2"/>`;
+    } else {
+      const dash = d.calibration.tier === 'ABSTAIN_ARTIFACT' ? 'stroke-dasharray="4,4"' : '';
+      html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="${1.5 + d.calibration.calibration_weight * 2}" opacity="0.85" ${dash}/>`;
+    }
+  });
+  nodes.forEach(n => {
+    const p = pos[n];
+    html += `<g style="cursor:pointer" onclick="jumpHub('${n}')">
+      <circle cx="${p.x}" cy="${p.y}" r="14" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="${p.x}" y="${p.y + 3}" text-anchor="middle" fill="#f8fafc" font-size="8.5" font-family="monospace">${n.slice(0,7)}</text>
+    </g>`;
+  });
+  svg.innerHTML = html;
+}
+
+function jumpHub(gene) {
+  const hs = document.getElementById('hubSelect');
+  if ([...hs.options].some(o => o.value === gene)) {
+    hs.value = gene;
+    showTab('hub', document.querySelectorAll('.tab')[1]);
+    loadHub();
+  }
+}
+
+function renderScatter(dimers) {
+  const svg = document.getElementById('scatterSvg');
+  const padL = 52, padR = 20, padT = 20, padB = 42, W = 640, H = 360;
+  const x = v => padL + v * (W - padL - padR);
+  const y = v => H - padB - v * (H - padT - padB);
+  let html = `
+    <rect x="${x(0.23)}" y="${y(1)}" width="${x(1)-x(0.23)}" height="${y(0.60)-y(1)}" fill="rgba(52,211,153,0.08)"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#475569"/>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#475569"/>
+    <line x1="${x(0.23)}" y1="${padT}" x2="${x(0.23)}" y2="${H-padB}" stroke="#38bdf8" stroke-dasharray="4,4"/>
+    <line x1="${padL}" y1="${y(0.60)}" x2="${W-padR}" y2="${y(0.60)}" stroke="#38bdf8" stroke-dasharray="4,4"/>
+    <text x="${W/2}" y="${H-10}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">pDockQ2_min (AFDB cutoff = 0.23)</text>
+    <text x="16" y="${H/2}" text-anchor="middle" transform="rotate(-90 16 ${H/2})" fill="#94a3b8" font-size="11" font-family="monospace">ipSAE_max (AFDB cutoff = 0.60)</text>
+  `;
+  dimers.forEach(d => {
+    const px = x(Math.min(1, d.pdockq2_min));
+    const py = y(Math.min(1, d.ipsae_max));
+    const col = TIER_COLORS[d.calibration.tier] || '#94a3b8';
+    html += `<circle cx="${px}" cy="${py}" r="5.5" fill="${col}" stroke="#020617" stroke-width="1.2">
+      <title>${d.chain_a_gene}–${d.chain_b_gene}: pDockQ2=${d.pdockq2_min}, ipSAE_max=${d.ipsae_max} (${d.calibration.tier})</title>
+    </circle>
+    <text x="${px + 7}" y="${py + 3}" fill="#cbd5e1" font-size="8.5" font-family="monospace">${d.chain_a_gene}-${d.chain_b_gene}</text>`;
+  });
+  svg.innerHTML = html;
+}
+
+async function loadHub() {
+  const gene = document.getElementById('hubSelect').value || 'KRAS';
+  const inc = document.getElementById('includeAbstained').checked;
+  const data = await apiJson(`/api/hub/${gene}?include_abstained=${inc}`);
+  document.getElementById('hubSummary').innerHTML = `
+    <span class="pill">Retained: ${data.retained_edges}/${data.total_edges}</span>
+    <span class="pill pill-ok">Max Simultaneous Assembly: ${data.max_simultaneous_assembly.join(' + ') || 'none'}</span>
+    <span class="pill pill-bad">XOR Clashes: ${data.xor_clique_count}</span>
+    ${data.pruned_abstained_edges.length ? `<span class="pill pill-warn">Pruned Controls: ${data.pruned_abstained_edges.join(', ')}</span>` : ''}
+  `;
+  document.getElementById('hubPairs').innerHTML = (data.pairwise_relations || []).map(r => `
+    <tr>
+      <td class="mono">${r.partner_1}</td>
+      <td class="mono">${r.partner_2}</td>
+      <td class="mono">${r.shared_residues.length}</td>
+      <td class="mono">${r.jaccard_overlap.toFixed(2)}</td>
+      <td><span class="badge ${r.relation === 'AND_COMPATIBLE' ? 'pill-ok' : 'pill-bad'}">${r.relation}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" style="color:var(--muted)">Need >= 2 retained partners for pairwise steric audit.</td></tr>';
+
+  document.getElementById('hubPhospho').innerHTML = (data.phosphosite_collisions || []).map(c => `
+    <tr>
+      <td class="mono">${c.substrate_gene}–${c.partner_gene}</td>
+      <td class="mono">${c.phosphosite}</td>
+      <td class="mono">${c.kinase || '—'}</td>
+      <td class="mono">${c.min_sequence_distance} aa</td>
+      <td><span class="badge pill-warn">${c.collision_class}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" style="color:var(--muted)">No kilid phosphosite collisions on this hub.</td></tr>';
+
+  // Populate competitive-release partner selector
+  const rp = document.getElementById('releasePartner');
+  rp.innerHTML = '';
+  (data.footprints || []).forEach(f => {
+    const o = document.createElement('option'); o.value = f.partner_gene; o.textContent = f.partner_gene; rp.appendChild(o);
+  });
+  if (data.footprints && data.footprints.length > 0) {
+    await runStericRelease();
+  } else {
+    document.getElementById('releaseSummary').innerHTML = '';
+    document.getElementById('releaseRows').innerHTML = '<tr><td colspan="7" style="color:var(--muted)">No retained partners available for release simulation.</td></tr>';
+  }
+}
+
+async function runStericRelease() {
+  const hub_gene = document.getElementById('hubSelect').value || 'KRAS';
+  const inhibited_partner = document.getElementById('releasePartner').value;
+  if (!inhibited_partner) return;
+  const cohort_id = document.getElementById('releaseCohort').value;
+  const inhibition_fraction = parseFloat(document.getElementById('releaseFrac').value || '0.85');
+  const res = await apiJson('/api/steric-release', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ hub_gene, inhibited_partner, cohort_id, inhibition_fraction })
+  });
+  document.getElementById('releaseSummary').innerHTML = `
+    <span class="pill">Hub: ${res.hub_gene} (inhibit ${res.inhibited_partner} by ${Math.round(res.inhibition_fraction*100)}%)</span>
+    <span class="pill ${res.bypass_escape_partners.length ? 'pill-bad' : 'pill-ok'}">
+      Bypass Surge Partners: ${res.bypass_escape_partners.length ? res.bypass_escape_partners.join(', ') : 'None (0% steric spillover)'}
+    </span>
+  `;
+  document.getElementById('releaseRows').innerHTML = (res.rows || []).map(r => `
+    <tr>
+      <td class="mono"><strong>${r.partner_gene}</strong></td>
+      <td class="mono">${r.relation_to_inhibited}</td>
+      <td class="mono">${r.baseline_occupancy.toFixed(3)}</td>
+      <td class="mono">${r.post_occupancy.toFixed(3)}</td>
+      <td class="mono">${r.delta_occupancy >= 0 ? '+' : ''}${r.delta_occupancy.toFixed(3)}</td>
+      <td class="mono" style="color:${r.relative_surge_pct >= 20 ? 'var(--rose)' : r.relative_surge_pct > 0 ? 'var(--amber)' : 'var(--emerald)'}">${r.relative_surge_pct >= 0 ? '+' : ''}${r.relative_surge_pct.toFixed(1)}%</td>
+      <td><span class="badge ${r.bypass_risk === 'HIGH_BYPASS_SURGE' ? 'pill-bad' : r.bypass_risk === 'MODERATE_SURGE' ? 'pill-warn' : 'pill-ok'}">${r.bypass_risk}</span></td>
+    </tr>
+  `).join('');
+}
+
+async function loadGrounding() {
+  const cid = document.getElementById('cohortSelect').value;
+  const data = await apiJson(`/api/ground/${cid}`);
+  document.getElementById('cohortDesc').textContent = data.cohort.description;
+  document.getElementById('groundRows').innerHTML = data.grounded_edges.map(e => `
+    <tr>
+      <td class="mono">${e.complex_id}</td>
+      <td><strong>${e.chain_a_gene}</strong>–<strong>${e.chain_b_gene}</strong></td>
+      <td><span class="badge t-${e.calibration_tier}">${e.calibration_tier}</span></td>
+      <td class="mono" style="color:var(--muted)">${e.shared_compartments.join(', ') || 'NONE'}</td>
+      <td class="mono">${e.target_complex_flux.toFixed(3)}</td>
+      <td class="mono">${e.healthy_complex_flux.toFixed(3)}</td>
+      <td class="mono" style="color:${e.selectivity_index_log2 >= 0.75 ? 'var(--emerald)' : e.selectivity_index_log2 <= -0.75 ? 'var(--rose)' : 'var(--text)'}">${e.selectivity_index_log2.toFixed(2)}</td>
+      <td><span class="badge ${e.context_verdict === 'TARGET_ENRICHED' ? 'pill-ok' : e.context_verdict === 'STRUCTURAL_ABSTAIN' || e.context_verdict === 'COMPARTMENT_MISMATCH' ? 'pill-bad' : 'pill'}">${e.context_verdict}</span></td>
+    </tr>
+  `).join('');
+}
+
+async function runBridge() {
+  const cohort_id = document.getElementById('bridgeCohort').value;
+  const drug_name = document.getElementById('bridgeDrug').value;
+  let deltas = {};
+  try { deltas = JSON.parse(document.getElementById('bridgeDeltas').value); } catch (e) { showError('Invalid JSON deltas'); return; }
+  const res = await apiJson('/api/bridge/rewire', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ cohort_id, drug_name, target_gene_deltas: deltas })
+  });
+  const paretoSet = new Set(res.pareto_frontier_ids || []);
+  document.getElementById('bridgeSummary').innerHTML = `
+    <span class="pill pill-ok">Pareto Frontier Complexes: ${res.pareto_frontier_ids.length}</span>
+    <span class="pill">kilid Phospho-Switches Applied: ${res.phospho_interface_collisions.length}</span>
+    <span class="pill">Provenance: ${res.provenance.run_id}</span>
+  `;
+  document.getElementById('bridgeRows').innerHTML = res.rewired_complexes.map(r => `
+    <tr>
+      <td class="mono">${r.complex_id}</td>
+      <td><strong>${r.edge}</strong></td>
+      <td class="mono">${r.baseline_target_flux.toFixed(3)}</td>
+      <td class="mono">${r.post_target_flux.toFixed(3)}</td>
+      <td class="mono" style="color:var(--emerald)">${r.target_suppression.toFixed(3)}</td>
+      <td class="mono" style="color:var(--amber)">${r.healthy_collateral.toFixed(3)}</td>
+      <td class="mono">${r.pareto_utility.toFixed(3)}</td>
+      <td>${paretoSet.has(r.complex_id) ? '<span class="badge pill-ok">PARETO</span>' : ''}</td>
+    </tr>
+  `).join('');
+}
+
+function renderPaeHeatmap(heatmap, splitFrac) {
+  const svg = document.getElementById('paeHeatmapSvg');
+  if (!heatmap || !heatmap.values) { svg.innerHTML = ''; return; }
+  const size = heatmap.size;
+  const pad = 24, W = 380 - 2 * pad;
+  const cell = W / size;
+  let html = '';
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const v = Math.max(0, Math.min(30, heatmap.values[r][c]));
+      let col;
+      if (v <= 5) col = '#34d399';
+      else if (v <= 10) col = '#38bdf8';
+      else if (v <= 18) col = '#1e3a5f';
+      else col = '#0f172a';
+      html += `<rect x="${pad + c * cell}" y="${pad + r * cell}" width="${cell + 0.4}" height="${cell + 0.4}" fill="${col}"><title>PAE=${v.toFixed(1)} Å</title></rect>`;
+    }
+  }
+  const split = pad + splitFrac * W;
+  html += `
+    <line x1="${split}" y1="${pad}" x2="${split}" y2="${pad + W}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4,3"/>
+    <line x1="${pad}" y1="${split}" x2="${pad + W}" y2="${split}" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4,3"/>
+    <text x="${pad + 4}" y="15" fill="#94a3b8" font-size="10" font-family="monospace">Chain A | Chain B (${heatmap.original_n} res.)</text>
+  `;
+  svg.innerHTML = html;
+}
+
+async function runPresetPAE(kind) {
+  const LA = 75, LB = 75, N = LA + LB;
+  const pae = Array.from({length: N}, () => Array(N).fill(26.0));
+  for (let i = 0; i < LA; i++) for (let j = 0; j < LA; j++) pae[i][j] = 1.6;
+  for (let i = LA; i < N; i++) for (let j = LA; j < N; j++) pae[i][j] = 1.8;
+  const coords_a = Array.from({length: LA}, (_, i) => [(i % 5) * 2.2, Math.floor(i / 5) * 1.4, 0.0]);
+  const coords_b = Array.from({length: LB}, (_, j) => [(j % 5) * 2.2, Math.floor(j / 5) * 1.4, kind === 'trap' ? 6.8 : 5.4]);
+  const plddt_a = Array(LA).fill(kind === 'trap' ? 92.5 : 91.0);
+  const plddt_b = Array(LB).fill(kind === 'trap' ? 91.5 : 89.5);
+
+  if (kind === 'confident') {
+    for (let i = 0; i < LA; i++) for (let j = 0; j < LB; j++) {
+      pae[i][LA + j] = 1.9; pae[LA + j][i] = 2.0;
+    }
+  } else if (kind === 'asymmetric') {
+    for (let i = 0; i < LA; i++) for (let j = 0; j < LB; j++) {
+      pae[i][LA + j] = 1.8;
+      pae[LA + j][i] = 5.4;
+    }
+  } else {
+    for (let i = 0; i < LA; i++) for (let j = 0; j < LB; j++) {
+      pae[i][LA + j] = 21.5; pae[LA + j][i] = 22.0;
+    }
+  }
+  const res = await apiJson('/api/score-pae', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ pae_full: pae, len_a: LA, coords_a, coords_b, plddt_a, plddt_b })
+  });
+  renderPaeHeatmap(res.pae_heatmap, res.chain_a_fraction || 0.5);
+  const display = { ...res }; delete display.pae_heatmap;
+  document.getElementById('paeOutput').textContent = JSON.stringify(display, null, 2);
+}
+
+async function runCifAudit() {
+  const cf = document.getElementById('cifFile').files[0];
+  const pf = document.getElementById('paeFile').files[0];
+  if (!cf || !pf) { showError('Please choose both a .cif/.pdb structure file and a PAE .json file.'); return; }
+  const structure_text = await cf.text();
+  const pae_json_text = await pf.text();
+  const save_to_store = document.getElementById('cifSave').checked;
+  const res = await apiJson('/api/audit-cif', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      structure_text,
+      pae_json_text,
+      filename: cf.name,
+      chain_a_gene: document.getElementById('cifGeneA').value.trim() || null,
+      chain_b_gene: document.getElementById('cifGeneB').value.trim() || null,
+      save_to_store
+    })
+  });
+  renderPaeHeatmap(res.pae_heatmap, res.chain_a_fraction || 0.5);
+  const display = { ...res }; delete display.pae_heatmap;
+  document.getElementById('paeOutput').textContent = JSON.stringify(display, null, 2);
+  if (save_to_store) await init();
+}
+
+function setPrompt(txt) { document.getElementById('routerPrompt').value = txt; runRouter(); }
+
+async function runRouter() {
+  const prompt = document.getElementById('routerPrompt').value;
+  const res = await apiJson('/api/router', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ prompt })
+  });
+  document.getElementById('routerOut').textContent = JSON.stringify(res, null, 2);
+  await loadProvenance();
+}
+
+async function loadProvenance() {
+  const data = await apiJson('/api/provenance?limit=20');
+  document.getElementById('provRows').innerHTML = (data.receipts || []).map(r => `
+    <tr>
+      <td class="mono">${r.run_id}</td>
+      <td class="mono">${r.action}</td>
+      <td class="mono" style="color:var(--muted)">${r.params_sha256.slice(0,12)}…</td>
+      <td class="mono" style="color:var(--sky)">${r.result_sha256.slice(0,12)}…</td>
+    </tr>
+  `).join('');
+}
+
+async function downloadReport() {
+  const resp = await fetch('/api/export/report?format=markdown');
+  const md = await resp.text();
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'shebeke_audit_report.md';
+  a.click();
+  await loadProvenance();
+}
+
+init();
+</script>
+</body>
+</html>
