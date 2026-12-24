@@ -1,7 +1,7 @@
 # `shebeke` (شبکه) v0.2.0 — Comprehensive Technical & User Guide
 
 **Package:** `shebeke-dimers` (`v0.2.0`)  
-**PyPI:** https://pypi.org/project/shebeke-dimers/0.2.0/  
+**PyPI:** https://pypi.org/project/shebeke-dimers/  
 **GitHub:** https://github.com/aslansd/shebeke  
 **License:** Apache-2.0 (source code; upstream EMBL-EBI AlphaFold Database datasets carry their respective terms)  
 **Scope:** Strictly for scientific research use.
@@ -14,7 +14,7 @@
 
 Standard protein–protein interaction (PPI) browsers and single-metric scripts hide four recurring **silent failure modes** in structural interactomics:
 
-1. **Monomer pLDDT Traps (`MONOMER_PLDDT_TRAP`):** Well-folded, rigid monomers (`interface pLDDT >= 85`) docked nonspecifically with failed inter-chain PAE (`pDockQ2_min < 0.23` or `ipSAE_max < 0.45`).
+1. **Monomer pLDDT Traps (`MONOMER_PLDDT_TRAP`):** Well-folded, rigid monomers (`interface pLDDT ≥ 85`) docked nonspecifically with failed inter-chain PAE (`pDockQ2_min < 0.23` or `ipSAE_max < 0.45`).
 2. **Whole-Complex ipTM Tail Dilution & Directional Asymmetry (`IPTM_TAIL_DILUTION`, `DIRECTIONAL_PAE_ASYMMETRY`):** Genuine receptor–peptide or short linear motif (SLiM) interfaces (such as `EGFR–GRB2`, `TP53–MDM2`, and `DLG4–GRIN2B`) get penalized by disordered tails in whole-complex `ipTM` and `ipSAE_min`, even when the aligned pocket direction (`ipSAE_max`) and local contact confidence (`pDockQ2_min`) are strong.
 3. **Steric Hub Contradictions (`XOR` vs. `AND`) & Competitive-Release Bypass:** 2D PPI graphs draw every partner around a hub protein simultaneously, hiding which partners compete for the exact same 3D residue patch (`XOR_MUTUALLY_EXCLUSIVE`, e.g., `RAF1`, `PIK3CA`, and `RALGDS` on `KRAS` Switch I) versus disjoint patches (`AND_COMPATIBLE`, e.g., `CCNA2` + `CKS1B` on `CDK2`, or `GRIN2B` + `SYNGAP1` on `DLG4`/PSD-95). Inhibiting one `XOR` effector frees hub binding capacity for its competing effectors, driving steric bypass resistance.
 4. **Cellular Context Blindness:** Static 3D compatibility does not mean two proteins are co-expressed or co-localized in the same target cell state (e.g., tumor vs. healthy bystander, or active cortical synapse vs. glial bystander).
@@ -50,27 +50,45 @@ shebeke/
 
 ### 3.1 Pure-NumPy 2026 Interface Metrics (`shebeke.metrics`)
 
-Given a full $(L_A + L_B) 	imes (L_A + L_B)$ PAE matrix, 3D chain coordinates ($	ext{C}eta$, with $	ext{C}lpha$ fallback for Glycine), and per-residue `pLDDT`:
+Given a full `(L_A + L_B) × (L_A + L_B)` PAE matrix, 3D chain coordinates (`Cβ`, with `Cα` fallback for Glycine), and per-residue `pLDDT`:
 
 * **Directional `ipSAE(A→B)` and `ipSAE(B→A)`** (Dunbrack 2025/2026):
-  * Evaluates inter-chain residue pairs passing `PAE < 10.0 Å` (and optional spatial distance `<= 15.0 Å`).
-  * Uses the TM-score length scale with a $1.0	ext{ \AA}$ floor to prevent tiny lucky patches from inflating scores:
-    $$d_0(n_i) = \max\!\left(1.0,\; 1.24\,(n_i - 15)^{1/3} - 1.8ight)$$
-  * Reports `ipsae_ab`, `ipsae_ba`, `ipsae_min`, `ipsae_max`, and directional asymmetry $\Delta	ext{ipSAE} = |	ext{ipSAE}_{A	o B} - 	ext{ipSAE}_{B	o A}|$.
+  * Evaluates inter-chain residue pairs passing `PAE < 10.0 Å` (and optional spatial distance `≤ 15.0 Å`).
+  * Uses the TM-score length scale with a `1.0 Å` floor to prevent tiny lucky patches from inflating scores:
+
+    ```text
+    d0(n_i) = max(1.0, 1.24 · (n_i − 15)^(1/3) − 1.8)
+
+    ipSAE(A→B) = max_i  mean_{j ∈ valid(i)} [ 1 / (1 + (PAE_ij / d0(n_i))^2) ]
+    ```
+
+  * Reports `ipsae_ab`, `ipsae_ba`, `ipsae_min`, `ipsae_max`, and directional asymmetry:
+
+    ```text
+    ΔipSAE = |ipSAE(A→B) − ipSAE(B→A)|
+    ```
+
 * **Directional & Minimum `pDockQ2`** (Zhu et al., *Bioinformatics* 2023):
-  * Computes mean interface `pLDDT` and mean directional interface PAE across all inter-chain contacts within `8.0 Å`, transformed via the fitted sigmoid ($L = 1.31034849$, $x_0 = 84.7336237$, $k = 0.0747393$, $b = 0.00501846$, $d_0 = 10.0$), returning `pdockq2_ab`, `pdockq2_ba`, `pdockq2_min`, and exact 1-indexed interface residue footprints on both chains.
+  * Computes mean interface `pLDDT` and mean directional interface PAE (`iPAE`) across all inter-chain contacts within `8.0 Å`, transformed via the fitted sigmoid (`L = 1.31034849`, `x0 = 84.7336237`, `k = 0.0747393`, `b = 0.00501846`, `d0 = 10.0`):
+
+    ```text
+    x = mean_interface_pLDDT / (1 + (mean_iPAE / 10.0)^2)
+    pDockQ2 = L / (1 + exp(−k · (x − x0))) + b
+    ```
+
+  * Returns `pdockq2_ab`, `pdockq2_ba`, `pdockq2_min`, and exact 1-indexed interface residue footprints on both chains.
 * **Local Interaction Score (`LIS`)** (Kim et al. 2024):
-  * Mean $(12 - 	ext{PAE}) / 12$ across all inter-chain pairs with $	ext{PAE} \le 12.0	ext{ \AA}$.
+  * Mean `(12.0 − PAE) / 12.0` across all inter-chain residue pairs with `PAE ≤ 12.0 Å`.
 
 ### 3.2 2D+Δ Joint Interface Calibration (`shebeke.calibration`)
 
-Anchored to the AFDB 2026 quaternary-structure acceptance gate (`pDockQ2_min >= 0.23` and `ipSAE >= 0.60`), every complex is assigned a tier, a calibrated weight $w \in [0, 1]$, and explicit silent-failure flags:
+Anchored to the AFDB 2026 quaternary-structure acceptance gate (`pDockQ2_min ≥ 0.23` and `ipSAE ≥ 0.60`), every complex is assigned a tier, a calibrated weight `w ∈ [0, 1]`, and explicit silent-failure flags:
 
 | Calibration Tier | Criteria Summary | Interpretation |
 | :--- | :--- | :--- |
-| **`CONFIDENT_COMPLEX`** | `pDockQ2_min >= 0.23`, `ipSAE_min >= 0.60`, `LIS >= 0.35`, `if-pLDDT >= 65` | Passes symmetrically in both alignment directions. |
-| **`ASYMMETRIC_MOTIF_RESCUE`** | `pDockQ2_min >= 0.23`, `ipSAE_max >= 0.65`, `LIS >= 0.30`, `if-pLDDT >= 65`, $\Delta	ext{ipSAE} \ge 0.15$ | Rescues genuine SLiM/peptide or receptor-tail interfaces (`EGFR–GRB2`, `TP53–MDM2`, `DLG4–GRIN2B`) despite `ipTM` tail dilution. |
-| **`TRANSIENT_OR_FLEXIBLE`** | Borderline `ipSAE_max >= 0.45–0.50` and moderate `LIS` / `pDockQ2_min` | Hypothesis requiring contextual co-expression or mutational verification (e.g., `PINK1–PRKN`). |
+| **`CONFIDENT_COMPLEX`** | `pDockQ2_min ≥ 0.23`, `ipSAE_min ≥ 0.60`, `LIS ≥ 0.35`, `if-pLDDT ≥ 65` | Passes symmetrically in both alignment directions. |
+| **`ASYMMETRIC_MOTIF_RESCUE`** | `pDockQ2_min ≥ 0.23`, `ipSAE_max ≥ 0.65`, `LIS ≥ 0.30`, `if-pLDDT ≥ 65`, `ΔipSAE ≥ 0.15` | Rescues genuine SLiM/peptide or receptor-tail interfaces (`EGFR–GRB2`, `TP53–MDM2`, `DLG4–GRIN2B`) despite `ipTM` tail dilution. |
+| **`TRANSIENT_OR_FLEXIBLE`** | Borderline `ipSAE_max ≥ 0.45–0.50` and moderate `LIS` / `pDockQ2_min` | Hypothesis requiring contextual co-expression or mutational verification (e.g., `PINK1–PRKN`). |
 | **`ABSTAIN_ARTIFACT`** | Fails joint gate or `if-pLDDT < 65` | Explicitly abstains (`weight = 0.0`); automatically pruned from steric hub assemblies. |
 
 **Silent-Failure Flags Audited:**
@@ -79,18 +97,22 @@ Anchored to the AFDB 2026 quaternary-structure acceptance gate (`pDockQ2_min >= 
 ### 3.3 Hub Steric Competition, Competitive Release & `kilid` Switches (`shebeke.steric`)
 
 * **Footprint Overlap (`XOR` vs. `AND`):** Computes residue-level Jaccard and containment overlaps across all retained partners of a hub:
-  * `XOR_MUTUALLY_EXCLUSIVE`: Jaccard $\ge 0.25$ or containment $\ge 0.40$.
-  * `PARTIAL_CLASH`: containment $\ge 0.15$ or $\ge 2$ shared residues.
+  * `XOR_MUTUALLY_EXCLUSIVE`: `Jaccard ≥ 0.25` or `containment ≥ 0.40`.
+  * `PARTIAL_CLASH`: `containment ≥ 0.15` or `≥ 2` shared residues.
   * `AND_COMPATIBLE`: disjoint binding surfaces.
-* **Maximum Simultaneous Assembly:** Exact branch-and-bound Maximum Independent Set solver (with min-degree greedy fallback for hubs of degree $> 24$) identifying the largest complex that can physically assemble at once (e.g., `KRAS` $	o$ `RAF1 + KRAS_HOMODIMER`; `CDK2` $	o$ `CCNA2 + CKS1B`; `DLG4` $	o$ `GRIN2B + SYNGAP1`).
-* **Steric Competitive-Release Simulator:** Partitions a hub's partners into connected steric-conflict patches and applies mass-action occupancy reallocation when one partner is inhibited by fraction $f \in [0, 1]$. Inhibiting `RAF1` on `KRAS` drives a >25% bypass occupancy surge onto `PIK3CA` and `RALGDS` (`HIGH_BYPASS_SURGE`), while disjoint `AND` partners (`KRAS_HOMODIMER`, or `CKS1B` on `CDK2`) exhibit `0.0%` spillover (`INDEPENDENT_STABLE`).
-* **`kilid` Phosphosite–Interface Collisions:** Cross-checks phosphorylation sites (`CDK2_T160`, `EGFR_Y1068`, `TP53_T18`, `GRIN2B_S1480`, `PRKN_S65`, or custom lists) against 3D interface footprints to flag `DIRECT_INTERFACE_SWITCH` (0 aa) vs. `PROXIMAL_ALLOSTERIC_RING` ($\le 3$ aa).
+* **Maximum Simultaneous Assembly:** Exact branch-and-bound Maximum Independent Set solver (with min-degree greedy fallback for hubs of degree `> 24`) identifying the largest complex that can physically assemble at once (e.g., `KRAS → RAF1 + KRAS_HOMODIMER`; `CDK2 → CCNA2 + CKS1B`; `DLG4 → GRIN2B + SYNGAP1`).
+* **Steric Competitive-Release Simulator:** Partitions a hub's partners into connected steric-conflict patches and applies mass-action occupancy reallocation when one partner is inhibited by fraction `f ∈ [0, 1]`. Inhibiting `RAF1` on `KRAS` drives a `>25%` bypass occupancy surge onto `PIK3CA` and `RALGDS` (`HIGH_BYPASS_SURGE`), while disjoint `AND` partners (`KRAS_HOMODIMER`, or `CKS1B` on `CDK2`) exhibit `0.0%` spillover (`INDEPENDENT_STABLE`).
+* **`kilid` Phosphosite–Interface Collisions:** Cross-checks phosphorylation sites (`CDK2_T160`, `EGFR_Y1068`, `TP53_T18`, `GRIN2B_S1480`, `PRKN_S65`, or custom lists) against 3D interface footprints to flag `DIRECT_INTERFACE_SWITCH` (`0 aa`) vs. `PROXIMAL_ALLOSTERIC_RING` (`≤ 3 aa`).
 
 ### 3.4 Paired `.h5ad` Cellular Grounding & `kilid`/`derman` Pareto Bridge (`context.py`, `bridges.py`)
 
 * **Paired Grounding:** Projects calibrated complexes onto paired **Target vs. Healthy-Bystander** expression profiles (`.h5ad` via optional `anndata`, CSV/TSV, JSON, or two built-in offline cohorts: `kras_luad_tumor_vs_bystander` and `cortical_excitatory_ltp_vs_resting`):
-  * Active complex flux: $C_{AB} = \sqrt{e_A \cdot e_B} \cdot 	ext{coloc}_{AB} \cdot w_{	ext{cal}}$
-  * Complex Selectivity Index: $	ext{CSI} = \log_2\!\left(rac{C_{	ext{target}} + arepsilon}{C_{	ext{healthy}} + arepsilon}ight)$
+
+  ```text
+  Active complex flux:         C_AB = sqrt(e_A · e_B) · coloc_AB · w_cal
+  Complex Selectivity Index:   CSI  = log2((C_target + ε) / (C_healthy + ε))
+  ```
+
   * Verdicts: `TARGET_ENRICHED`, `HOUSEKEEPING_SHARED`, `HEALTHY_ENRICHED`, `COMPARTMENT_MISMATCH`, `SILENT_UNEXPRESSED`, `STRUCTURAL_ABSTAIN`.
 * **Multi-Scale `kilid` + `derman` Rewiring:** Applies `derman` log-expression perturbation deltas and `kilid` phosphosite switch multipliers (`disrupt` vs. `recruit`) to rank complexes on the non-dominated **Target Suppression vs. Healthy Collateral** Pareto frontier.
 
@@ -137,7 +159,7 @@ pytest -v
 ```
 
 > **Note for mirror users:** If your `pip` points to a regional mirror that hasn't synced a brand-new release yet, install directly from upstream PyPI with:
-> `python -m pip install --index-url https://pypi.org/simple shebeke-dimers==0.2.0`
+> `python -m pip install --index-url https://pypi.org/simple shebeke-dimers`
 
 ---
 
